@@ -1,0 +1,59 @@
+# Debug version of moon targets completion
+_moon_targets_cached() {
+  # Debug output to see if function is called
+  echo "DEBUG: _moon_targets_cached called from $PWD" >> /tmp/moon_completion_debug.log
+  
+  # Load core functions if needed
+  if ! (( $+functions[moon_completions_detect_root] )); then
+    local base=${MOON_COMPLETIONS_HOME:-${${(%):-%N}:A:h:h}}
+    [[ -d "$base" ]] || base="/Users/palexander/Developer/moon-completions"
+    
+    if [[ -f $base/lib/moon_completions_core.zsh ]]; then
+      source $base/lib/moon_completions_core.zsh
+      echo "DEBUG: Core functions loaded" >> /tmp/moon_completion_debug.log
+    else
+      echo "DEBUG: Fallback to _default" >> /tmp/moon_completion_debug.log
+      _default
+      return 0
+    fi
+  fi
+  
+  # Detect moon workspace
+  local root
+  root=$(moon_completions_detect_root "$PWD" 2>/dev/null) || {
+    echo "DEBUG: No moon workspace detected, fallback to _default" >> /tmp/moon_completion_debug.log
+    _default
+    return 0
+  }
+  
+  echo "DEBUG: Moon workspace: $root" >> /tmp/moon_completion_debug.log
+  
+  # Get cache file
+  local cache_file
+  cache_file=$(moon_completions_cache_path "$root")
+  echo "DEBUG: Cache file: $cache_file" >> /tmp/moon_completion_debug.log
+  
+  # Trigger background refresh if needed (non-blocking)
+  if moon_completions_cache_needs_refresh "$root" "$cache_file" 2>/dev/null; then
+    echo "DEBUG: Triggering cache refresh" >> /tmp/moon_completion_debug.log
+    moon_completions_refresh_cache_bg "$root" "$cache_file"
+  fi
+  
+  # Read targets from cache
+  local -a targets
+  if [[ -r "$cache_file" ]]; then
+    targets=("${(@f)$(< "$cache_file")}")
+    echo "DEBUG: Loaded ${#targets} targets from cache" >> /tmp/moon_completion_debug.log
+  else
+    echo "DEBUG: Cache file not readable: $cache_file" >> /tmp/moon_completion_debug.log
+  fi
+  
+  # Provide completions
+  if (( ${#targets} )); then
+    echo "DEBUG: Providing ${#targets} completions" >> /tmp/moon_completion_debug.log
+    compadd -- $targets
+  else
+    echo "DEBUG: No targets, fallback to _default" >> /tmp/moon_completion_debug.log
+    _default
+  fi
+}

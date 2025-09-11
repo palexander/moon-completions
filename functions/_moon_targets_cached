@@ -1,0 +1,25 @@
+# Fast cached completion for moon run targets
+_moon_targets_cached() {
+  local root
+  local cache_file
+  
+  # Source lib functions instead of trying to autoload
+  local lib_dir="${MOON_COMPLETIONS_HOME:-$HOME/Developer/moon-completions}/lib"
+  [[ -f "$lib_dir/root_detect.zsh" ]] && source "$lib_dir/root_detect.zsh"
+  [[ -f "$lib_dir/cache_path.zsh" ]] && source "$lib_dir/cache_path.zsh"
+  
+  root=$(moon_completions_detect_root "$PWD" 2>/dev/null || echo "$PWD")
+  cache_file="${MOON_COMPLETIONS_CACHE:-$(moon_completions_cache_path "$root" 2>/dev/null || echo "${XDG_CACHE_HOME:-$HOME/.cache}/moon_targets.txt")}"
+  local -a targets
+  if [[ -r "$cache_file" ]]; then
+    targets=("${(@f)$(< "$cache_file")}" )
+    (( ${#targets} )) && compadd -- $targets && return 0
+  fi
+  return 1
+}
+
+# Manual refresh helper
+_moon_targets_refresh() {
+  local gen_dir=${MOON_COMPLETIONS_HOME:-$HOME/Developer/moon-completions}
+  [[ -x "$gen_dir/scripts/moon_targets_cache.sh" ]] && "$gen_dir/scripts/moon_targets_cache.sh"
+}
