@@ -1,4 +1,4 @@
-# Fast cached completion for moon run targets
+# Fast cached completion for moon run targets with on-demand refresh
 _moon_targets_cached() {
   local root
   local cache_file
@@ -7,9 +7,51 @@ _moon_targets_cached() {
   local lib_dir="${MOON_COMPLETIONS_HOME:-$HOME/Developer/moon-completions}/lib"
   [[ -f "$lib_dir/root_detect.zsh" ]] && source "$lib_dir/root_detect.zsh"
   [[ -f "$lib_dir/cache_path.zsh" ]] && source "$lib_dir/cache_path.zsh"
+  [[ -f "$lib_dir/moon_completions_core.zsh" ]] && source "$lib_dir/moon_completions_core.zsh"
   
   root=$(moon_completions_detect_root "$PWD" 2>/dev/null || echo "$PWD")
   cache_file="${MOON_COMPLETIONS_CACHE:-$(moon_completions_cache_path "$root" 2>/dev/null || echo "${XDG_CACHE_HOME:-$HOME/.cache}/moon_targets.txt")}"
+  
+  # Check if cache needs refresh and regenerate if needed
+  if [[ -n $root ]] && (( $+functions[moon_completions_cache_needs_refresh] )) && 
+     moon_completions_cache_needs_refresh "$root" "$cache_file" 2>/dev/null; then
+    
+    # Show progress message (may not work in all contexts)
+    if [[ -o zle ]] && (( $+widgets[zle] )); then
+      zle -R "Updating moon targets..."
+    else
+      echo -n "Updating moon targets..." >&2
+    fi
+    
+    # Generate cache synchronously (inline version)
+    if [[ -d "$root/.moon" ]] && command -v moon >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+      local tmp_file="${cache_file}.tmp.$$"
+      mkdir -p "${cache_file:h}" 2>/dev/null
+      
+      (
+        cd "$root" 2>/dev/null || return 1
+        local moon_data
+        moon_data=$(moon query tasks --json 2>/dev/null) || return 1
+        
+        {
+          printf '%s' "$moon_data" | jq -r '.tasks | to_entries[] | .key as $p | (.value | keys[] | "\($p):\(.)")'
+          printf '%s' "$moon_data" | jq -r '.tasks | keys[]'
+          printf '%s' "$moon_data" | jq -r '.tasks | [to_entries[].value | keys[]] | unique[] | ":\(.)"'
+        } 2>/dev/null | sort -u > "$tmp_file"
+        
+        mv "$tmp_file" "$cache_file" 2>/dev/null
+      )
+    fi
+    
+    # Clear progress message
+    if [[ -o zle ]] && (( $+widgets[zle] )); then
+      zle -R ""
+    else
+      echo "" >&2
+    fi
+  fi
+  
+  # Read cache and return completions
   local -a targets
   if [[ -r "$cache_file" ]]; then
     targets=("${(@f)$(< "$cache_file")}" )
