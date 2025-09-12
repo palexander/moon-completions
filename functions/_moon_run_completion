@@ -1,0 +1,22 @@
+# Moon completion wrapper that handles 'run' subcommand
+_moon_run_completion() {
+  local line state
+  
+  _arguments -C \
+    '1:command:(run check test build)' \
+    '*::arg:->args'
+  
+  case $line[1] in
+    run)
+      case $state in
+        args)
+          _moon_targets_cached
+          ;;
+      esac
+      ;;
+    *)
+      # For other commands, use default file completion
+      _default
+      ;;
+  esac
+}

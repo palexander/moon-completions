@@ -21,9 +21,6 @@ fpath=(${MOON_COMPLETIONS_HOME:-$HOME/Developer/moon-completions}/functions $fpa
   fi
 ) &!
 
-# Patch moon completion to use cached targets (idempotent)
-if [[ -f "$HOME/.zshfunctions/_moon" ]]; then
-  if ! grep -q "_moon_targets_cached" "$HOME/.zshfunctions/_moon"; then
-    perl -0777 -pe 's/\*::targets -- List of targets to run:_default/*::targets -- List of targets to run:_moon_targets_cached/g' -i "$HOME/.zshfunctions/_moon" 2>/dev/null || true
-  fi
-fi
+# Register our own completion for moon run command
+autoload -Uz _moon_targets_cached _moon_run_completion
+compdef '_moon_run_completion' moon
