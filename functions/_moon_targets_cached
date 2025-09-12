@@ -27,14 +27,10 @@ _moon_targets_cached() {
     if (( ${#targets} )); then
       compadd -- $targets
       
-      # Only check staleness occasionally and non-blocking
-      local check_key="moon_cache_check_${cache_file//[^a-zA-Z0-9]/_}"
-      local now=$(date +%s)
-      local last_check=${(P)check_key:-0}
-      if (( now - last_check > 30 )); then
-        # Background refresh if stale - don't wait for it
+      # Check if moon config files are newer than cache
+      if _moon_config_files_changed "$root" "$cache_file"; then
+        # Files changed - refresh in background
         _moon_refresh_cache_bg "$root" "$cache_file" &!
-        typeset -g $check_key=$now
       fi
       return 0
     fi
@@ -49,6 +45,19 @@ _moon_targets_cached() {
     fi
   fi
   return 1
+}
+
+# Check if moon config files are newer than cache
+_moon_config_files_changed() {
+  local root=$1 cache_file=$2
+  
+  # Cache doesn't exist - files are "newer"
+  [[ ! -f $cache_file ]] && return 0
+  
+  # Find any moon config files newer than cache (fast with -quit)
+  find "$root" \
+    \( -name '.git' -o -name 'node_modules' -o -name 'dist' -o -name 'build' -o -name '.venv' \) -prune -o \
+    \( -name 'moon.yml' -o -path '*/.moon/*.yml' \) -type f -newer "$cache_file" -print -quit 2>/dev/null | grep -q .
 }
 
 # Background refresh helper
