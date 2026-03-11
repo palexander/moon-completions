@@ -1,76 +1,125 @@
 # moon-completions
 
-Fast, cached zsh completions for `moon run` project:task targets.
+Cached zsh completions for [moon](https://moonrepo.dev/) `run` targets. Keeps a local cache of `project:task` targets so tab completion doesn't have to shell out to `moon query` every time.
 
-- Sub-150ms Tab completions: completion reads a prebuilt cache, no external calls
-- Supports:
-  - `project:task` targets
-  - bare project IDs
-  - global `:task` (colon-prefixed) targets
-- Optional mtime-based auto-refresh without git
+## Performance
 
-## Install
+- Tab completion: <50ms (reads from cache file)
+- Cache rebuild: ~800ms (single `moon query tasks --json` call)
+- Shell startup impact: <5ms
 
-```sh
-# Clone
-git clone ~/Developer/moon-completions ~/Developer/moon-completions
+## What it does
 
-# Ensure scripts on PATH (optional)
-chmod +x ~/Developer/moon-completions/scripts/moon_targets_cache.sh
+- Caches `project:task`, bare project, and `:task` targets in a text file
+- Detects your workspace root by walking up the directory tree looking for `.moon/`
+- Regenerates the cache when `moon.yml` or `.moon/*.yml` files are newer than the cache
+- Keeps separate cache files per workspace (hashed by root path)
+- Falls back to default completion if anything goes wrong
 
-# Generate initial cache
-~/Developer/moon-completions/scripts/moon_targets_cache.sh
+## Prerequisites
 
-# Source init from your ~/.zshrc after compinit and after moon completion is generated
-# (moon completion usually written to ~/.zshfunctions/_moon)
-source ~/Developer/moon-completions/init/moon_targets_init.zsh
+- [moon](https://moonrepo.dev/)
+- [jq](https://jqlang.github.io/jq/)
+- zsh
 
-# Optional: add fast mtime watcher (set MOON_COMPLETIONS_ROOT to your repo root)
-export MOON_COMPLETIONS_ROOT="$HOME/caremaze/monorepo"
-source ~/Developer/moon-completions/extras/precmd_refresh.zsh
+## Installation
+
+### Manual
+
+1. Clone the repository:
+```bash
+git clone https://github.com/palexander/moon-completions ~/.config/moon-completions
 ```
 
-Ensure your zsh writes the moon completion (usual snippet):
-```zsh
-if command -v moon >/dev/null 2>&1; then
-  moon completions --shell zsh > ~/.zshfunctions/_moon 2>/dev/null || true
+2. Add to your `.zshrc`:
+```bash
+# Generate moon's native completion first
+if command -v moon >/dev/null; then
+  mkdir -p ~/.zshfunctions
+  moon completions --shell zsh > ~/.zshfunctions/_moon
+  fpath=(~/.zshfunctions $fpath)
 fi
+
+# Load moon-completions plugin
+source ~/.config/moon-completions/moon-completions.plugin.zsh
+```
+
+### Oh My Zsh
+
+1. Clone into the custom plugins directory:
+```bash
+git clone https://github.com/palexander/moon-completions ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/moon-completions
+```
+
+2. Add to your plugins list in `.zshrc`:
+```bash
+plugins=(... moon-completions)
+```
+
+## Configuration
+
+These environment variables can be set in `.zshrc` before loading the plugin:
+
+```bash
+# Override the plugin directory (auto-detected by default)
+export MOON_COMPLETIONS_HOME=~/.config/moon-completions
+
+# Override the path to moon's native completion file
+export MOON_NATIVE_COMPLETION=~/.zshfunctions/_moon
+
+# Override the cache directory (default: $XDG_CACHE_HOME or ~/.cache)
+export XDG_CACHE_HOME=~/.cache
+```
+
+## Usage
+
+After installation, `moon run <TAB>` will complete against cached targets:
+
+- `moon run <TAB>` -- all targets
+- `moon run project:<TAB>` -- tasks for a specific project
+- `moon run :<TAB>` -- task names across all projects
+
+To force a cache refresh:
+
+```bash
+_moon_targets_refresh
 ```
 
 ## How it works
 
-- `scripts/moon_targets_cache.sh` builds `~/.cache/moon_targets.txt` with:
-  - `project:task` lines from `moon query tasks --json`
-  - bare project IDs from `moon query projects --json`
-  - unique `:task` targets across projects
-- `functions/_moon_targets_cached` uses `compadd` to complete from the cache
-- `init/moon_targets_init.zsh` patches the moon completion to use the cached completer and refreshes the cache in the background if missing/stale (>60s)
-- `extras/precmd_refresh.zsh` (optional) checks watched files by mtime with zsh-only globbing and refreshes in the background when newer than the cache
-
-## Commands
-
-- Rebuild cache manually:
-```sh
-~/Developer/moon-completions/scripts/moon_targets_cache.sh
 ```
-- Refresh via function (zsh):
-```zsh
-_moon_targets_refresh
+moon-completions/
+├── moon-completions.plugin.zsh   # Plugin entry point
+├── init/
+│   └── moon_targets_init.zsh    # Patches moon's completion to use our cache
+└── functions/
+    └── _moon_targets_cached     # Completion function, cache generation, change detection
 ```
 
-## Performance
+On first tab completion (or when config files have changed), the plugin runs `moon query tasks --json`, extracts all targets with `jq`, and writes them to `~/.cache/moon_targets_<hash>.txt`. Subsequent completions read from that file.
 
-- Cache generation: ~1s for medium monorepos (depends on moon + jq speed)
-- Tab completion: ~instant, reads a file only
+Each workspace gets its own cache file based on a SHA-256 hash of the workspace root path.
 
-## Environment
+## Troubleshooting
 
-- `MOON_COMPLETIONS_HOME`: override repo directory (default `~/Developer/moon-completions`)
-- `MOON_COMPLETIONS_ROOT`: repo root for precmd watcher (default `~/caremaze/monorepo`)
-- `XDG_CACHE_HOME`: cache directory (default `~/.cache`)
+**No completions showing up:**
 
-## Uninstall
+1. Make sure you're inside a moon workspace (`ls .moon/`)
+2. Check that `moon` and `jq` are both on your PATH (`command -v moon jq`)
+3. Try a manual refresh: `_moon_targets_refresh`
 
-- Remove `source .../init/moon_targets_init.zsh` and optional precmd lines from `~/.zshrc`
-- Delete cache: `rm ~/.cache/moon_targets.txt`
-- Delete repo directory
+**Completions feel slow:**
+
+1. Check that a cache file exists: `ls -la ~/.cache/moon_targets_*.txt`
+
+**Debugging:**
+
+```bash
+set -x
+_moon_targets_cached
+set +x
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

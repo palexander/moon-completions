@@ -63,12 +63,6 @@ _moon_config_files_changed() {
     \( -name 'moon.yml' -o -path '*/.moon/*.yml' \) -type f -newer "$cache_file" -print -quit 2>/dev/null | grep -q .
 }
 
-# Background refresh helper
-_moon_refresh_cache_bg() {
-  local root=$1 cache_file=$2
-  _moon_refresh_cache_sync "$root" "$cache_file" >/dev/null 2>&1 &
-}
-
 # Synchronous cache generation
 _moon_refresh_cache_sync() {
   local root=$1 cache_file=$2
@@ -92,8 +86,19 @@ _moon_refresh_cache_sync() {
   )
 }
 
-# Manual refresh helper
+# Manual refresh - detect root and regenerate cache
 _moon_targets_refresh() {
-  local gen_dir=${MOON_COMPLETIONS_HOME:-$HOME/Developer/moon-completions}
-  [[ -x "$gen_dir/scripts/moon_targets_cache.sh" ]] && "$gen_dir/scripts/moon_targets_cache.sh"
+  local root="$PWD"
+  while [[ $root != / ]]; do
+    [[ -d "$root/.moon" ]] && break
+    root=${root:h}
+    [[ $root == / ]] && root=""
+  done
+  [[ -z $root ]] && { echo "Not in a moon workspace" >&2; return 1; }
+
+  local key
+  key=$(printf %s "$root" | shasum -a 256 2>/dev/null | cut -c1-12)
+  local cache_file="${XDG_CACHE_HOME:-$HOME/.cache}/moon_targets_${key}.txt"
+
+  _moon_refresh_cache_sync "$root" "$cache_file"
 }
