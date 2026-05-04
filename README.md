@@ -2,17 +2,21 @@
 
 Cached zsh completions for [moon](https://moonrepo.dev/) `run` targets. Keeps a local cache of `project:task` targets so tab completion doesn't have to shell out to `moon query` every time.
 
+## Version support
+
+The `main` branch targets moon v2. For moon v1, use the final v1 release tag `v1.0.0` or the `moon-v1` maintenance branch.
+
 ## Performance
 
 - Tab completion: <50ms (reads from cache file)
-- Cache rebuild: ~800ms (single `moon query tasks --json` call)
+- Cache rebuild: ~800ms (single `moon query tasks` call)
 - Shell startup impact: <5ms
 
 ## What it does
 
 - Caches `project:task`, bare project, and `:task` targets in a text file
 - Detects your workspace root by walking up the directory tree looking for `.moon/`
-- Regenerates the cache when `moon.yml` or `.moon/*.yml` files are newer than the cache
+- Regenerates the cache when moon project or `.moon/` config files are newer than the cache
 - Keeps separate cache files per workspace (hashed by root path)
 - Falls back to default completion if anything goes wrong
 
@@ -96,7 +100,21 @@ moon-completions/
     └── _moon_targets_cached     # Completion function, cache generation, change detection
 ```
 
-On first tab completion (or when config files have changed), the plugin runs `moon query tasks --json`, extracts all targets with `jq`, and writes them to `~/.cache/moon_targets_<hash>.txt`. Subsequent completions read from that file.
+On first tab completion (or when config files have changed), the plugin runs `moon query tasks`, extracts all targets with `jq`, and writes them to `~/.cache/moon_targets_<hash>.txt`. Subsequent completions read from that file.
+
+For compatibility with moon v1 workspaces, cache generation falls back to `moon query tasks --json` if the v2 query form fails.
+
+Config freshness checks include project files named `moon.yml`, `moon.yaml`, `moon.json`, `moon.jsonc`, `moon.toml`, `moon.hcl`, or `moon.pkl`, plus matching config files under `.moon/`.
+
+## Testing
+
+Run the lightweight smoke tests:
+
+```bash
+zsh tests/smoke.sh
+```
+
+The smoke test verifies v2 completion patching, v2 cache generation, v1 query fallback, and `.moon/tasks/` config invalidation.
 
 Each workspace gets its own cache file based on a SHA-256 hash of the workspace root path.
 

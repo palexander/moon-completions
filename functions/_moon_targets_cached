@@ -60,7 +60,17 @@ _moon_config_files_changed() {
   # Find any moon config files newer than cache (fast with -quit)
   find "$root" \
     \( -name '.git' -o -name 'node_modules' -o -name 'dist' -o -name 'build' -o -name '.venv' \) -prune -o \
-    \( -name 'moon.yml' -o -path '*/.moon/*.yml' \) -type f -newer "$cache_file" -print -quit 2>/dev/null | grep -q .
+    \( \
+      -name 'moon.yml' -o -name 'moon.yaml' -o -name 'moon.json' -o -name 'moon.jsonc' -o \
+      -name 'moon.toml' -o -name 'moon.hcl' -o -name 'moon.pkl' -o \
+      -path '*/.moon/*.yml' -o -path '*/.moon/*.yaml' -o -path '*/.moon/*.json' -o \
+      -path '*/.moon/*.jsonc' -o -path '*/.moon/*.toml' -o -path '*/.moon/*.hcl' -o \
+      -path '*/.moon/*.pkl' \
+    \) -type f -newer "$cache_file" -print -quit 2>/dev/null | grep -q .
+}
+
+_moon_query_tasks_json() {
+  moon query tasks 2>/dev/null || moon query tasks --json 2>/dev/null
 }
 
 # Synchronous cache generation
@@ -76,7 +86,7 @@ _moon_refresh_cache_sync() {
   (
     cd "$root" || return 1
     local moon_data
-    moon_data=$(moon query tasks --json 2>/dev/null) || return 1
+    moon_data=$(_moon_query_tasks_json) || return 1
     
     {
       printf '%s' "$moon_data" | jq -r '.tasks | to_entries[] | .key as $p | (.value | keys[] | "\($p):\(.)")'
